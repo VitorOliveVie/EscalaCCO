@@ -93,6 +93,31 @@ thead th{position:sticky;top:0;z-index:5;background:#f8fafc;font-size:12px;color
 
 @media(max-width:900px){.app{padding:12px}.hero{display:block}.notice{margin-top:10px}.controls{grid-template-columns:1fr 1fr}.controls input{grid-column:1/-1}.kpis{grid-template-columns:1fr 1fr}.cards,.admin-grid{grid-template-columns:1fr}.namecol{min-width:190px;max-width:190px}.teamcol{left:190px}.tab.manage{margin-left:0}.rowform,.rowform.emp{grid-template-columns:1fr}}
 @media(max-width:560px){.controls,.kpis{grid-template-columns:1fr}.controls input{grid-column:auto}.weeknav{grid-template-columns:1fr 1fr}.weektitle{grid-column:1/-1;grid-row:1;text-align:left}.rolecol{display:none}.names,.weeks{grid-template-columns:1fr}.namecol{min-width:170px;max-width:170px}.teamcol{left:170px}}
+/* Impressão mensal (A4 paisagem) */
+.print-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.print-toolbar input,.print-toolbar select{width:auto;min-width:180px}
+.print-stage{overflow:auto;background:#d9dde3;padding:18px}
+.sheet{width:297mm;min-height:210mm;margin:auto;padding:8mm;background:#fff;color:#111;box-shadow:0 4px 18px rgba(16,24,40,.22)}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:2mm;margin-bottom:3mm}.sheet-head h2{margin:0;font-size:17px}.sheet-head strong{font-size:15px}.sheet-head small{display:block;color:#555;font-size:10px}.sheet-brand{display:flex;gap:3mm;align-items:center}.sheet-brand img{height:11mm}
+.sheet table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;border-spacing:0;font-size:9px;line-height:1.15}
+.sheet th,.sheet td{border:1px solid #b9c0ca;padding:0 1px;height:4.4mm;text-align:center;white-space:nowrap;overflow:hidden}
+.sheet thead th{position:static;background:#e9edf2;color:#111;font-size:8.5px;height:8mm}
+.sheet .pname{text-align:left;padding-left:4px;text-overflow:ellipsis}.sheet .prole{text-align:left;padding-left:3px;text-overflow:ellipsis;color:#444}
+.sheet .wk{border-left:2px solid #111827}
+.sheet .team-row th{text-align:left;padding-left:4px;background:#25324b;color:#fff;font-size:9px;height:4.4mm}
+.sheet .c-P{background:#146c43;color:#fff;font-weight:800}.sheet .c-HO{background:#e6efff;color:#173f7a}.sheet .c-F{background:#e5d1f0;color:#4e2268;font-weight:800}
+.sheet tfoot td{background:#f2f4f7;font-weight:800}
+.sheet-foot{display:flex;justify-content:space-between;gap:6mm;flex-wrap:wrap;margin-top:3mm;font-size:9.5px}.sheet-key{display:inline-block;min-width:6mm;text-align:center;border:1px solid #b9c0ca;margin-right:3px;font-weight:800}
+@page{size:A4 landscape;margin:8mm}
+@media print{
+ body.print-mode{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body.print-mode .app{max-width:none;padding:0;margin:0}
+ body.print-mode .app>*:not(#printView){display:none!important}
+ body.print-mode #printView{border:0;box-shadow:none;border-radius:0;overflow:visible}
+ body.print-mode #printView>.panel-head,body.print-mode .print-toolbar{display:none!important}
+ body.print-mode .print-stage{overflow:visible;background:#fff;padding:0}
+ body.print-mode .sheet{width:100%;min-height:0;padding:0;margin:0;box-shadow:none}
+ .sheet thead{display:table-header-group}.sheet tfoot{display:table-row-group}.sheet tbody{break-inside:avoid}.sheet tr{break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -141,6 +166,7 @@ thead th{position:sticky;top:0;z-index:5;background:#f8fafc;font-size:12px;color
   <button class="tab" data-view="person">Minha escala</button>
   <button class="tab" data-view="groups">Visão por grupos</button>
   <button class="tab" data-view="info">Informações</button>
+  <button class="tab" data-view="print">Imprimir mês</button>
   <button class="tab manage" data-view="manage">Gestão</button>
  </div>
  <div class="legend" id="legend"><span><i class="dot p"></i>Presencial (P)</span><span><i class="dot ho"></i>Home office (HO)</span><span><i class="dot f"></i>Feriado nacional</span></div>
@@ -172,6 +198,16 @@ thead th{position:sticky;top:0;z-index:5;background:#f8fafc;font-size:12px;color
     </div>
    </div>
   </div>
+ </section>
+
+ <section class="panel view" id="printView" hidden>
+  <div class="panel-head"><h2>Impressão mensal</h2><div class="hint">A4 em paisagem. Na janela de impressão, você também pode salvar em PDF.</div></div>
+  <div class="print-toolbar">
+   <input id="printMonth" type="month" aria-label="Mês">
+   <select id="printTeam" aria-label="Equipe"></select>
+   <button type="button" class="btn primary" id="printBtn">Imprimir / salvar PDF</button>
+  </div>
+  <div class="print-stage"><div class="sheet" id="printSheet"></div></div>
  </section>
 
  <section class="panel view" id="manageView" hidden>
@@ -421,13 +457,46 @@ function downloadUpdatedHtml(messageTarget='#adminMsg'){
  }
 }
 
-function refresh(){renderTeamSelects();renderWeekHeader();renderKPIs();renderGrid();renderToday();renderPersonSelect();renderPerson();renderGroups();renderMobileSuggestions();renderMobileEmployee();if(adminLogged)renderAdmin()}
+function monthBusinessDates(ym){
+ const [y,m]=ym.split('-').map(Number),out=[];
+ for(let d=new Date(Date.UTC(y,m-1,1));d.getUTCMonth()===m-1;d=addDays(d,1)){const iso=toISO(d);if(!isWeekend(iso))out.push(iso)}
+ return out;
+}
+function renderPrint(){
+ const input=$('#printMonth'),sel=$('#printTeam');
+ if(!/^\d{4}-\d{2}$/.test(input.value))input.value=browserTodayISO().slice(0,7);
+ const cur=sel.value;
+ sel.innerHTML='<option value="">Todas as equipes</option>'+CONFIG.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.id)}</option>`).join('');
+ if(CONFIG.groups.some(g=>g.id===cur))sel.value=cur;
+ const ds=monthBusinessDates(input.value);
+ const month=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(parseISO(input.value+'-01')).toUpperCase();
+ const groups=CONFIG.groups.filter(g=>!sel.value||g.id===sel.value);
+ const people=CONFIG.employees.filter(e=>groups.some(g=>g.id===e.team));
+ const wk=(d,i)=>i&&parseISO(d).getUTCDay()===1?'wk':'';
+ let h=`<div class="sheet-head"><div class="sheet-brand"><img src="/EscalaCCO/assets/favicon-cco.png" alt="" onerror="this.hidden=true"><div><h2>Escala CCO</h2><small>${sel.value?'Equipe '+esc(sel.value):'Todas as equipes'} • ${people.length} registros</small></div></div><div style="text-align:right"><strong>${month}</strong><small>Emitido em ${ptDate(browserTodayISO(),true)}</small></div></div>`;
+ h+='<table><colgroup><col style="width:56mm"><col style="width:25mm">'+ds.map(()=>'<col>').join('')+'</colgroup>';
+ h+='<thead><tr><th class="pname">Colaborador</th><th class="prole">Função</th>'+ds.map((d,i)=>`<th class="${wk(d,i)}">${weekday(d)}<br>${d.slice(8)}</th>`).join('')+'</tr></thead>';
+ groups.forEach(g=>{
+  const arr=people.filter(e=>e.team===g.id);if(!arr.length)return;
+  h+=`<tbody><tr class="team-row"><th colspan="${ds.length+2}">Equipe ${esc(g.id)}</th></tr>`;
+  arr.forEach(e=>{h+=`<tr><td class="pname">${esc(e.name)}</td><td class="prole">${esc(e.role)}</td>`+ds.map((d,i)=>{const c=scheduleForEmp(e,d).code;return `<td class="c-${c} ${wk(d,i)}">${c}</td>`}).join('')+'</tr>'});
+  h+='</tbody>';
+ });
+ h+='<tfoot><tr><td class="pname" colspan="2">Total presencial no dia</td>'+ds.map((d,i)=>`<td class="${wk(d,i)}">${holidayName(d)?'—':people.filter(e=>scheduleForEmp(e,d).code==='P').length}</td>`).join('')+'</tr></tfoot></table>';
+ const hol=ds.filter(d=>holidayName(d)).map(d=>`${ptDate(d)} ${esc(holidayName(d))}`).join(' • ');
+ h+=`<div class="sheet-foot"><div><span class="sheet-key" style="background:#146c43;color:#fff">P</span>Presencial &nbsp; <span class="sheet-key" style="background:#e6efff">HO</span>Home office &nbsp; <span class="sheet-key" style="background:#e5d1f0">F</span>Feriado</div><div><strong>Feriados no mês:</strong> ${hol||'nenhum'}</div></div>`;
+ $('#printSheet').innerHTML=h;
+}
+
+function refresh(){renderPrint();renderTeamSelects();renderWeekHeader();renderKPIs();renderGrid();renderToday();renderPersonSelect();renderPerson();renderGroups();renderMobileSuggestions();renderMobileEmployee();if(adminLogged)renderAdmin()}
 
 function openView(v){
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.view===v));
  document.querySelectorAll('.view').forEach(x=>x.hidden=true);
  $('#'+v+'View').hidden=false;
- const pub=v!=='manage';$('#publicTools').hidden=!pub;$('#legend').hidden=!pub;
+ document.body.classList.toggle('print-mode',v==='print');
+ if(v==='print')renderPrint();
+ const pub=v!=='manage'&&v!=='print';$('#publicTools').hidden=!pub;$('#legend').hidden=!pub;
  if(v==='manage'){if(adminLogged){$('#loginArea').hidden=true;$('#adminArea').hidden=false;$('#newAdminLogin').value=ADMIN_AUTH.login;renderAdmin()}else{$('#loginArea').hidden=false;$('#adminArea').hidden=true}}
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>openView(b.dataset.view)));
@@ -488,6 +557,9 @@ $('#mobileSuggestions').addEventListener('click',e=>{
  renderMobileEmployee();
  window.scrollTo({top:$('#mobileResult').offsetTop-10,behavior:'smooth'});
 });
+$('#printMonth').addEventListener('change',renderPrint);
+$('#printTeam').addEventListener('change',renderPrint);
+$('#printBtn').onclick=()=>window.print();
 
 refresh();
 </script>
